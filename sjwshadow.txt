@@ -1,0 +1,487 @@
+local Players=game:GetService("Players")
+local TweenService=game:GetService("TweenService")
+local RunService=game:GetService("RunService")
+local Debris=game:GetService("Debris")
+local CollectionService=game:GetService("CollectionService")
+local TextService=game:GetService("TextService")
+
+local player=Players.LocalPlayer
+local char=player.Character or player.CharacterAdded:Wait()
+local humanoid=char:WaitForChild("Humanoid")
+local animator=humanoid:WaitForChild("Animator")
+local hrp=char:WaitForChild("HumanoidRootPart")
+
+-- Ult Sounds
+local Newost,knightcomingdown,knightcomingup,portalopening,groundsmash=nil,nil,nil,nil,nil
+local ostPlayed=false
+local function GetGitSoundID(url,name)
+local ok2,r=pcall(function()
+local fn=name..".mp3"
+if not isfile(fn) then
+local ok,res=pcall(function() return game:HttpGet(url) end)
+if ok then writefile(fn,res) else return nil end
+end
+return (getcustomasset or getsynasset)(fn)
+end)
+if ok2 then return r else return nil end
+end
+task.spawn(function()
+Newost=GetGitSoundID("https://github.com/wispwisp22/sfxxxx/raw/main/Ult%20ost.mp3","Newost")
+knightcomingdown=GetGitSoundID("https://github.com/wispwisp22/sfxxxx/raw/main/Knightcomingdown1.mp3","knightcomingdown")
+knightcomingup=GetGitSoundID("https://github.com/wispwisp22/sfxxxx/raw/main/Knightcomingup1.mp3","knightcomingup")
+portalopening=GetGitSoundID("https://github.com/wispwisp22/sfxxxx/raw/main/PortalOpening1.mp3","portalopening")
+groundsmash=GetGitSoundID("https://github.com/wispwisp22/sfxxxx/raw/main/Groundsmash.mp3","groundsmash")
+end)
+
+-- Dialogue System (Used for Ult)
+local KJDialogueTemplate=pcall(function()
+return game:GetService("ReplicatedStorage").Resources.UFW.TekrinnDialogue.KJDialogue
+end) and game:GetService("ReplicatedStorage").Resources.UFW.TekrinnDialogue.KJDialogue or nil
+
+local function easeOutQuadKJ(x) return 1+2.70158*math.pow(x-1,3)+1.70158*math.pow(x-1,2) end
+local function getColorKJ(t,keypoints)
+local k1=keypoints[1];local k2=keypoints[#keypoints];local alpha=0.5;local value=k1.Value
+for i=1,#keypoints-1 do
+if keypoints[i].Time<=t and t<=keypoints[i+1].Time then
+k1=keypoints[i];k2=keypoints[i+1];alpha=(t-k1.Time)/(k2.Time-k1.Time);return k1.Value:lerp(k2.Value,alpha)
+end
+end
+return value
+end
+
+local function retireTextsKJ(frame)
+for _,v in frame:GetChildren() do
+if v.Name=="letter" then
+v:SetAttribute("Ending",true)
+TweenService:Create(v,TweenInfo.new(0.5,Enum.EasingStyle.Quad,Enum.EasingDirection.In),{Position=v.Position+UDim2.new(0,0,0,50),TextTransparency=1,TextStrokeTransparency=1}):Play()
+Debris:AddItem(v,0.5)
+end
+end
+end
+
+local function doKJText(textData)
+if not KJDialogueTemplate then
+local sg=player.PlayerGui:FindFirstChild("SJWDialogue") or Instance.new("ScreenGui")
+sg.Name="SJWDialogue";sg.ResetOnSpawn=false;sg.Parent=player.PlayerGui
+for _,v in sg:GetChildren() do v:Destroy() end
+local frame=Instance.new("Frame");frame.Size=UDim2.new(0,700,0,70);frame.Position=UDim2.new(0.5,-350,1,-120)
+frame.BackgroundColor3=Color3.fromRGB(5,5,20);frame.BackgroundTransparency=0.15;frame.BorderSizePixel=0;frame.Parent=sg
+local stroke=Instance.new("UIStroke");stroke.Color=Color3.fromRGB(0,157,255);stroke.Thickness=2;stroke.Parent=frame
+local nameL=Instance.new("TextLabel");nameL.Size=UDim2.new(0,200,0,20);nameL.Position=UDim2.new(0,10,0,5)
+nameL.BackgroundTransparency=1;nameL.Text=player.Name;nameL.TextColor3=Color3.fromRGB(0,157,255)
+nameL.TextSize=16;nameL.Font=Enum.Font.GothamBold;nameL.TextXAlignment=Enum.TextXAlignment.Left;nameL.Parent=frame
+local container=Instance.new("Frame");container.Size=UDim2.new(1,-20,0,40);container.Position=UDim2.new(0,10,0,25)
+container.BackgroundTransparency=1;container.Parent=frame
+local fullText="";for _,part in ipairs(textData) do fullText=fullText..part.Text end
+local tl=Instance.new("TextLabel");tl.Size=UDim2.new(1,0,1,0);tl.BackgroundTransparency=1
+tl.Text="";tl.TextColor3=textData[1] and textData[1].Color.Keypoints[1].Value or Color3.fromRGB(255,255,255)
+tl.TextSize=22;tl.Font=Enum.Font.GothamBold;tl.TextXAlignment=Enum.TextXAlignment.Left
+tl.TextStrokeTransparency=0.5;tl.TextStrokeColor3=Color3.fromRGB(0,0,0);tl.Parent=container
+task.spawn(function() for i=1,#fullText do tl.Text=fullText:sub(1,i);task.wait(0.03) end end)
+Debris:AddItem(sg,5)
+return
+end
+local flashSG=Instance.new("ScreenGui");flashSG.Name="SJWKJFlash";flashSG.ResetOnSpawn=false;flashSG.Parent=player.PlayerGui
+local flashFrame=Instance.new("Frame");flashFrame.BackgroundColor3=Color3.new(1,1,1);flashFrame.BackgroundTransparency=1
+flashFrame.Size=UDim2.fromScale(2,2);flashFrame.Position=UDim2.fromScale(-0.5,-0.5);flashFrame.Parent=flashSG
+flashFrame.BackgroundTransparency=0
+TweenService:Create(flashFrame,TweenInfo.new(1,Enum.EasingStyle.Quad,Enum.EasingDirection.Out),{BackgroundTransparency=1}):Play()
+Debris:AddItem(flashSG,1.5)
+local gui=player.PlayerGui:FindFirstChild(player.Name.."KJUI") or KJDialogueTemplate:Clone()
+local fullText="";local totalWidth=0;local currentX=0;local typeDelay=0
+if not gui:GetAttribute("Created") then
+local template=gui:WaitForChild("Holder"):WaitForChild("Template")
+local holder=gui.Holder
+holder.Position=holder.Position-UDim2.new(0,0,0,100*#CollectionService:GetTagged("KJUI"))
+local imageLabel=template:WaitForChild("ImageLabel")
+imageLabel.Position=UDim2.new(0.5,0,0.5,-60)
+imageLabel.ImageTransparency=1
+imageLabel.Image="rbxthumb://type=Asset&id=117166026386029&w=768&h=432"
+imageLabel.ImageColor3=Color3.fromRGB(0,157,255)
+local nameLabel=template:WaitForChild("Name")
+nameLabel.Position=UDim2.new(0.5,0,0.5,-35)
+nameLabel.TextTransparency=1;nameLabel.TextStrokeTransparency=1
+nameLabel.TextColor3=Color3.fromRGB(0,157,255);nameLabel.Font=Enum.Font.SourceSans
+TweenService:Create(imageLabel,TweenInfo.new(1,Enum.EasingStyle.Quint,Enum.EasingDirection.Out),{Position=UDim2.new(0.5,0,0.5,-60),ImageTransparency=0}):Play()
+TweenService:Create(nameLabel,TweenInfo.new(1,Enum.EasingStyle.Quint,Enum.EasingDirection.Out),{Position=UDim2.new(0.5,0,0.5,-35),TextTransparency=0,TextStrokeTransparency=0}):Play()
+task.spawn(function()
+gui:SetAttribute("Created",os.clock())
+repeat task.wait() until os.clock()-gui:GetAttribute("Created")>5 or not gui.Parent
+gui.Name="deleting"
+retireTextsKJ(gui.Holder.Template)
+local ti=TweenInfo.new(1,Enum.EasingStyle.Quint,Enum.EasingDirection.In)
+TweenService:Create(imageLabel,ti,{Position=UDim2.new(0.5,0,0.5,-160),ImageTransparency=1}):Play()
+TweenService:Create(nameLabel,ti,{Position=UDim2.new(0.5,0,0.5,-160),TextTransparency=1,TextStrokeTransparency=1}):Play()
+task.delay(1,function() gui:Destroy() end)
+end)
+else
+gui:SetAttribute("Created",os.clock())
+end
+gui.Parent=player.PlayerGui;gui.Enabled=true;gui.Name=player.Name.."KJUI"
+gui:AddTag("KJUI")
+gui:WaitForChild("Holder"):WaitForChild("Template"):WaitForChild("Name").Text=player.Name
+for _,tp in textData do fullText=fullText..tp.Text end
+for _,tp in textData do
+local chars=string.split(tp.Text,"")
+local font=tp.Bold and Enum.Font.SourceSansBold or tp.Italic and Enum.Font.SourceSansItalic or Enum.Font.SourceSans
+for _,ch in chars do totalWidth=totalWidth+TextService:GetTextSize(ch,25,font,Vector2.new(100,100)).X end
+end
+retireTextsKJ(gui.Holder.Template)
+for _,tp in textData do
+local chars=string.split(tp.Text,"")
+local font=tp.Bold and Enum.Font.SourceSansBold or tp.Italic and Enum.Font.SourceSansItalic or Enum.Font.SourceSans
+for _,ch in chars do
+local textSize=TextService:GetTextSize(ch,25,font,Vector2.new(100,100))
+local letter=Instance.new("TextLabel")
+letter.AnchorPoint=Vector2.new(0,0.5)
+letter.Position=UDim2.new(0.5,math.floor(currentX-totalWidth/2)-15,0.5,-30)
+letter.Size=UDim2.new(0,textSize.X,0,textSize.Y)
+letter.Text=ch;letter.Name="letter";letter.Font=font;letter.TextSize=25
+letter.Parent=gui.Holder.Template;letter.BackgroundTransparency=1
+letter.TextStrokeColor3=tp.TextStrokeColor;letter.TextStrokeTransparency=1;letter.TextTransparency=1
+local finalX=math.floor(currentX-totalWidth/2)-15
+local startingX=finalX+100
+task.delay(typeDelay,function()
+local startTime=os.clock()
+repeat
+local progress=math.min((os.clock()-startTime)/0.35,1)
+local shakeProgress=math.min((os.clock()-startTime)/(tp.Shake and tp.Shake.Lifetime or 2),1)
+local shake=(tp.Shake and tp.Shake.Enabled) and UDim2.new(0,math.random(-(tp.Shake.Intensity),tp.Shake.Intensity)*(1-shakeProgress),0,math.random(-(tp.Shake.Intensity),tp.Shake.Intensity)*(1-shakeProgress)) or UDim2.new(0,0,0,0)
+local fade=1-easeOutQuadKJ(progress)
+local currentXPos=startingX+(finalX-startingX)*easeOutQuadKJ(progress)
+letter.TextStrokeTransparency=(1-progress)^10
+letter.TextTransparency=fade;letter.TextSize=25+25*fade
+letter.TextColor3=getColorKJ(progress,tp.Color.Keypoints)
+letter.Position=UDim2.new(0.5,currentXPos,0.5,-30)+shake
+task.wait()
+until os.clock()-startTime>math.max(0.35,(tp.Shake and tp.Shake.Lifetime or 2)) or not letter or not letter:IsDescendantOf(gui) or letter:GetAttribute("Ending")
+if letter then
+letter.TextStrokeTransparency=0;letter.TextTransparency=0;letter.TextSize=25
+letter.TextColor3=tp.Color.Keypoints[#tp.Color.Keypoints].Value
+letter.Position=UDim2.new(0.5,finalX,0.5,-30)
+end
+end)
+typeDelay=typeDelay+tp.TypeSpeed
+currentX=currentX+textSize.X+1
+end
+end
+end
+
+local function mkPart(text,r,g,b,bold,italic,shake)
+return {
+Text=text,
+Color=ColorSequence.new({ColorSequenceKeypoint.new(0,Color3.fromRGB(r,g,b)),ColorSequenceKeypoint.new(1,Color3.fromRGB(r,g,b))}),
+TextStrokeColor=Color3.fromRGB(0,0,0),
+Bold=bold or false,Italic=italic or false,
+Shake=shake or {Enabled=false,Intensity=1,Lifetime=2},
+TypeSpeed=0.04
+}
+end
+
+-- Ult Animation Logic
+local currentAnimationTrack=nil
+animator.AnimationPlayed:Connect(function(animationTrack)
+local animationId=animationTrack.Animation.AnimationId
+
+-- Ult Dash / Awakening
+if animationId=="rbxassetid://12447707844" then coroutine.wrap(function()
+local humanoidRootPart=char:FindFirstChild("HumanoidRootPart")
+if not humanoidRootPart then return end
+if not ostPlayed then
+ostPlayed=true
+local sound=Instance.new("Sound")
+sound.SoundId=Newost
+sound.Parent=char.Head
+sound.Looped=true
+sound.Name="SJWAwakeningOST"
+sound.TimePosition=0
+sound.Volume=0
+sound:Play()
+TweenService:Create(sound,TweenInfo.new(1,Enum.EasingStyle.Quad,Enum.EasingDirection.Out),{Volume=2}):Play()
+end
+local function createAfterImage()
+local clone=char:Clone()
+clone.Parent=workspace
+local weld=Instance.new("Weld")
+weld.Parent=clone
+weld.Part0=hrp
+weld.Name="safeweld"
+weld.Part1=clone.HumanoidRootPart
+weld.C0=CFrame.new(0,2.5,0)
+local angle=math.rad(math.random(0,360))
+local radius=math.random(10,20)
+local offsetX=math.cos(angle)*radius
+local offsetZ=math.sin(angle)*radius
+local randomOffset=humanoidRootPart.CFrame*CFrame.new(offsetX,0,offsetZ)
+clone.HumanoidRootPart.CFrame=randomOffset
+for _,v in clone:GetDescendants() do
+if v:IsA("BasePart") or v:IsA("MeshPart") then v.CanCollide=false end
+end
+task.wait()
+for i,v in clone:GetDescendants() do
+if v:IsA("Weld") and v.Name~="safeweld" or v.Name=="DestroyOnUltOff" then v:Destroy() end
+end
+task.wait()
+for i,v in clone:GetDescendants() do
+if v:IsA("BasePart") or v:IsA("MeshPart") then v.Anchored=true end
+end
+task.wait()
+for _,part in ipairs(clone:GetDescendants()) do
+if part:IsA("BasePart") and part.Name~="HumanoidRootPart" then
+local tween=TweenService:Create(part,TweenInfo.new(1,Enum.EasingStyle.Quad,Enum.EasingDirection.Out),{Transparency=1})
+tween:Play()
+tween.Completed:Connect(function() clone:Destroy() end)
+end
+end
+end
+task.wait()
+animationTrack:Stop(0)
+local newanimation1=Instance.new("Animation")
+newanimation1.AnimationId="rbxassetid://14611879113"
+local newanimationtrack1=animator:LoadAnimation(newanimation1)
+newanimationtrack1.Priority=Enum.AnimationPriority.Action4
+newanimationtrack1:Play(0.1)
+newanimationtrack1.TimePosition=5
+task.wait(2)
+newanimationtrack1:Stop(0.3)
+task.wait(0.2)
+local camera=workspace.CurrentCamera
+local originalFOV=camera.FieldOfView
+local originalCFrame=camera.CFrame
+local function shakeeeeeee(duration)
+local startTime=tick()
+RunService.RenderStepped:Connect(function()
+local elapsed=tick()-startTime
+if elapsed>duration then return false end
+local intensity=1
+local shakeOffset=Vector3.new(
+math.sin(elapsed*30)*intensity,
+math.cos(elapsed*35)*intensity*0.2,
+math.sin(elapsed*25)*intensity*0.2
+)
+camera.CFrame=camera.CFrame:Lerp(camera.CFrame*CFrame.new(shakeOffset),0.5)
+end)
+end
+local newAnimation=Instance.new("Animation")
+newAnimation.AnimationId="rbxassetid://18897115785"
+local newAnimationTrack=animator:LoadAnimation(newAnimation)
+currentAnimationTrack=newAnimationTrack
+task.wait(0.5)
+newanimationtrack1:Stop(0.3)
+newAnimationTrack:Play(0.3)
+newAnimationTrack.Priority=Enum.AnimationPriority.Action4
+local bodyVelocity=Instance.new("BodyVelocity")
+bodyVelocity.MaxForce=Vector3.new(math.huge,0,math.huge)
+bodyVelocity.Parent=humanoidRootPart
+shakeeeeeee(4.5)
+local accelerationStart=tick()
+while tick()-accelerationStart<0.5 do
+local progress=(tick()-accelerationStart)/0.5
+local speedMultiplier=math.sin(progress*math.pi/2)
+bodyVelocity.Velocity=humanoidRootPart.CFrame.LookVector*(175*speedMultiplier)
+task.wait()
+end
+local startTime=tick();local lastCloneTime=tick()
+while tick()-startTime<4 do
+if tick()-lastCloneTime>=0.5 then
+coroutine.wrap(createAfterImage)();lastCloneTime=tick()
+end
+bodyVelocity.Velocity=humanoidRootPart.CFrame.LookVector*175
+task.wait()
+end
+local newanimation2=Instance.new("Animation")
+newanimation2.AnimationId="rbxassetid://13876406148"
+local newanimationtrack2=animator:LoadAnimation(newanimation2)
+local slowDownStart=tick()
+local function returnsigma()
+local returnStart=tick()
+local returnDuration=0.8
+RunService.RenderStepped:Connect(function()
+local elapsed=math.min((tick()-returnStart)/returnDuration,1)
+local alpha=1-(1-elapsed)*(1-elapsed)
+local swayAmount=math.sin(elapsed*6)*(5*(1-alpha))
+camera.FieldOfView=originalFOV+(25*(1-alpha))+swayAmount
+if elapsed>=1 then camera.FieldOfView=originalFOV;return false end
+end)
+end
+returnsigma()
+newAnimationTrack:Stop(0.3)
+newanimationtrack2:Play(0.3)
+while tick()-slowDownStart<0.5 do
+local progress=(tick()-slowDownStart)/0.5
+local speedMultiplier=math.cos(progress*math.pi/2)
+bodyVelocity.Velocity=humanoidRootPart.CFrame.LookVector*(200*speedMultiplier)
+task.wait()
+end
+bodyVelocity:Destroy()
+local function finalshakemybooty()
+local st=tick();local dur=0.6
+RunService.RenderStepped:Connect(function()
+local elapsed=tick()-st
+if elapsed>dur then return false end
+local fadeOut=1-(elapsed/dur);local intensity=2*fadeOut
+local shakeOffset=Vector3.new(
+math.sin(elapsed*40)*intensity,
+math.cos(elapsed*45)*intensity*0.05,
+math.sin(elapsed*35)*intensity*0.05
+)
+camera.CFrame=camera.CFrame:Lerp(camera.CFrame*CFrame.new(shakeOffset),0.3)
+end)
+end
+task.wait(0.9)
+finalshakemybooty()
+task.wait(0.5)
+end)() end
+
+-- Ult Knight Summon (Arise)
+if animationId=="rbxassetid://11365563255" then
+for _,tr in pairs(animator:GetPlayingAnimationTracks()) do tr:Stop() end
+task.spawn(function()
+local ok,bk=pcall(function() return game:GetObjects("rbxassetid://121632324255862")[1] end)
+local caughtRig=player.Character and player.Character:FindFirstChild("CameraRig")
+if caughtRig then
+pcall(function() caughtRig.AnimationController:Destroy() end)
+pcall(function() caughtRig.camera:Remove() end)
+pcall(function() caughtRig:Destroy() end)
+end
+if not ok or not bk then return end
+local sigma=bk
+sigma.Parent=workspace
+local sRoot=sigma:FindFirstChild("HumanoidRootPart")
+local sHum=sigma:FindFirstChildOfClass("Humanoid")
+if not sRoot or not sHum then sigma:Destroy();return end
+sigma.PrimaryPart=sRoot
+sRoot.Anchored=true
+if sHum then sHum:Destroy();sHum=nil end
+local animCtrl=Instance.new("AnimationController");animCtrl.Parent=sigma
+local sAnimator=Instance.new("Animator");sAnimator.Parent=animCtrl
+for _,v in ipairs(sigma:GetDescendants()) do
+if v:IsA("BasePart") then
+v.CanCollide=false;v.CastShadow=false
+v.Color=Color3.new(0,0,0);v.Material=Enum.Material.SmoothPlastic
+local n=string.lower(v.Name)
+if string.find(n,"eye") or string.find(n,"gem") or string.find(n,"core") or string.find(n,"light") or string.find(n,"glow") then
+v.Color=Color3.fromRGB(0,255,255);v.Material=Enum.Material.Neon
+local pl=Instance.new("PointLight");pl.Color=v.Color;pl.Brightness=2;pl.Range=12;pl.Parent=v
+end
+end
+if v:IsA("Decal") or v:IsA("Texture") then v:Destroy() end
+end
+local gem=sigma:FindFirstChild("Gem",true)
+if gem and gem:IsA("BasePart") then
+gem.Color=Color3.fromRGB(0,255,255);gem.Material=Enum.Material.Neon
+local pl=Instance.new("PointLight");pl.Color=gem.Color;pl.Brightness=4;pl.Range=18;pl.Parent=gem
+end
+task.delay(0.2,function() pcall(function() sigma:ScaleTo(8) end) end)
+local spawnCF=hrp.CFrame*CFrame.new(0,20,-25)
+sRoot.CFrame=spawnCF-Vector3.new(0,100,0)
+TweenService:Create(sRoot,TweenInfo.new(1,Enum.EasingStyle.Quad,Enum.EasingDirection.Out),{CFrame=sRoot.CFrame+Vector3.new(0,97,0)}):Play()
+task.spawn(function()
+local ok2,shadow=pcall(function() return game:GetObjects("rbxassetid://126140854401550")[1] end)
+if not ok2 or not shadow then return end
+shadow.Parent=workspace
+local sBase=shadow:IsA("BasePart") and shadow or (shadow.PrimaryPart or shadow:FindFirstChildWhichIsA("BasePart",true))
+if sBase then
+local shadowWeld=Instance.new("Weld")
+shadowWeld.Part0=sRoot;shadowWeld.Part1=sBase
+shadowWeld.C0=CFrame.new(0,-10,0)
+shadowWeld.Parent=sBase
+sBase.Anchored=false
+end
+for _,v in ipairs(shadow:GetDescendants()) do
+if v:IsA("BasePart") then v.CanCollide=false;v.Anchored=false end
+if v:IsA("ParticleEmitter") then v.Enabled=true end
+end
+Debris:AddItem(shadow,16)
+end)
+Debris:AddItem(sigma,16)
+if portalopening then local s=Instance.new("Sound");s.SoundId=portalopening;s.Parent=workspace;s.Volume=5;s:Play();Debris:AddItem(s,5) end
+if knightcomingup then local s=Instance.new("Sound");s.SoundId=knightcomingup;s.Parent=workspace;s.Volume=5;s:Play();Debris:AddItem(s,5) end
+local function playKA(id,speed)
+local anim=Instance.new("Animation");anim.AnimationId="rbxassetid://"..id
+local tr=sAnimator:LoadAnimation(anim);tr:Play();tr:AdjustSpeed(speed or 1);return tr
+end
+task.wait(0.5)
+local t1=playKA(12342141464,0.4)
+task.wait(4);t1:AdjustSpeed(1.5)
+task.wait(1)
+if groundsmash then local s=Instance.new("Sound");s.SoundId=groundsmash;s.Parent=workspace;s.Volume=40;s:Play();Debris:AddItem(s,3) end
+playKA(15271263467,0.8)
+task.wait(2.3)
+local t3=playKA(13721154327,1)
+task.delay(1,function() t3:AdjustSpeed(0.001) end)
+task.wait(4)
+local sigmaFinalCF=sRoot.CFrame
+TweenService:Create(sRoot,TweenInfo.new(2.5,Enum.EasingStyle.Quad,Enum.EasingDirection.In),{CFrame=sigmaFinalCF-Vector3.new(0,130,0)}):Play()
+end)
+task.spawn(function()
+local camera=workspace.CurrentCamera
+local originalCameraType=camera.CameraType
+local originalCFrame=camera.CFrame
+local originalFOV=camera.FieldOfView
+camera.CameraType=Enum.CameraType.Scriptable
+local startTime=tick();local duration=6.5
+RunService.RenderStepped:Connect(function()
+local elapsed=tick()-startTime
+if elapsed>duration then return end
+local alpha=elapsed/duration
+local orbitSpeed=0.3+math.sin(alpha*math.pi)*0.4
+local heightOffset=25+math.sin(alpha*math.pi*3)*8
+local radius=75+math.sin(alpha*math.pi*2)*15
+local angle=elapsed*orbitSpeed*(1+math.sin(elapsed*0.8)*0.3)
+local offsetX=math.cos(angle)*radius*(1+math.sin(elapsed*1.2)*0.2)
+local offsetZ=math.sin(angle)*radius*(1+math.cos(elapsed*1.2)*0.2)
+local targetPos=hrp.Position+Vector3.new(0,heightOffset,0)
+local cameraPos=targetPos+Vector3.new(offsetX,20+math.sin(elapsed*1.8)*8,offsetZ)
+local swayX=math.sin(elapsed*2.2)*2+math.sin(elapsed*1.1)*1
+local swayY=math.cos(elapsed*1.8)*1.5+math.cos(elapsed*0.9)*0.8
+camera.FieldOfView=90+math.sin(elapsed*1.5)*8+math.sin(elapsed*0.7)*4
+local lookOffset=Vector3.new(math.sin(elapsed*2.5)*0.8,math.cos(elapsed*2.2)*0.6,math.sin(elapsed*2.0)*0.7)
+camera.CFrame=CFrame.lookAt(cameraPos+Vector3.new(swayX,swayY,0),targetPos+lookOffset)*CFrame.Angles(math.sin(elapsed*1.4)*0.03,math.sin(elapsed*1.1)*0.02,math.sin(elapsed*1.2)*0.08)
+end)
+task.wait(duration)
+TweenService:Create(camera,TweenInfo.new(0.4,Enum.EasingStyle.Cubic,Enum.EasingDirection.InOut),{FieldOfView=originalFOV}):Play()
+task.wait(0.4);camera.CameraType=originalCameraType
+end)
+end
+end)
+
+-- Ult Dialogue Triggers
+animator.AnimationPlayed:Connect(function(track)
+local id=track.Animation.AnimationId
+if id=="rbxassetid://11365563255" then
+task.spawn(function()
+task.wait(0.3)
+doKJText({mkPart("Arise",0,157,255,true,false,{Enabled=true,Intensity=2,Lifetime=1.5})})
+end)
+end
+if id=="rbxassetid://12983333733" then
+task.spawn(function()
+task.wait(0.5)
+doKJText({mkPart("You Will Not Survive.",255,255,255,false,false),})
+end)
+end
+end)
+
+-- Ult Charge Dialogue
+task.spawn(function()
+local lastUlt=0;local debounce=false
+local dialogues={
+{mkPart("It's ",255,255,255),mkPart("Survival of the Fittest ",0,157,255,true,true,{Enabled=true,Intensity=2,Lifetime=1}),mkPart("in this world.",255,255,255)},
+{mkPart("I don't even need to ",255,255,255),mkPart("GET ANGRY ",255,0,0,true,true,{Enabled=true,Intensity=3,Lifetime=1}),mkPart("to kill filth like you.",255,255,255)},
+{mkPart("Rise and ",255,255,255),mkPart("Serve.",0,157,255,true)},
+{mkPart("Know your ",255,255,255),mkPart("place.",200,200,200)},
+}
+local idx=1
+while true do
+task.wait()
+local ult=player:GetAttribute("Ultimate") or 0
+if ult>=100 and lastUlt<100 and not debounce then
+debounce=true
+doKJText(dialogues[idx])
+idx=idx%#dialogues+1
+task.delay(2,function() debounce=false end)
+end
+lastUlt=ult
+end
+end)
